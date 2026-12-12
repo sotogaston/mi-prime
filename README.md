@@ -241,7 +241,18 @@ gasto solo lo de la inclinación, que el celular no ve porque cuenta pasos.
 La pestaña **Finanzas** lleva la plata del mes con la misma idea que los
 hábitos: cargás lo que pasa y la app hace las cuentas.
 
-- **Tu plata hoy** (la caja, arriba de todo): la plata de verdad, sin
+- **Podés gastar** (arriba de todo, en cuanto cargás tus cuentas): un solo
+  número, cuánto podés gastar por día hasta el día antes del próximo cobro (o
+  hasta fin de mes si ya cobraste), para comer y otros gastos. Sale de **tu plata
+  hoy**, más lo que **falta cobrar**, menos lo que **falta pagar** y lo
+  **guardado** (`guardado`: plata que está en tus cuentas pero ya tiene destino,
+  como la renovación del alquiler; se edita en su hoja). Tocando cada renglón:
+  actualizar los saldos, ver lo que falta cobrar o pagar con su ✓ (y pasarlo al
+  mes que viene) y editar lo guardado. Si no llega al plan de comida, lo avisa.
+  Hoy muestra el mismo número. Todo lo demás (la caja día por día, el plan del
+  mes, los indicadores, las deudas y el colchón) queda en **Ver más**, que se
+  acuerda si lo dejaste abierto.
+- **Tu plata hoy** (la caja, en *Ver más*): la plata de verdad, sin
   presupuestos ni supuestos. Cargás lo que tenés en cada cuenta (Mercado Pago,
   Nubi, efectivo…) y abajo están, día por día, lo que falta cobrar y pagar en el
   mes (ingresos en su día de cobro, cuotas y gastos de la casa en su día de pago,
@@ -465,7 +476,7 @@ mi-prime/
 ├── capacitor.config.json   id de la app y color del ícono de los avisos
 ├── .github/workflows/      pruebas y APK firmado en cada push
 ├── privacidad.html         qué datos lee la app (Health Connect la enlaza)
-├── test.mjs                601 pruebas automatizadas (Playwright)
+├── test.mjs                618 pruebas automatizadas (Playwright)
 ├── cargar-logica.mjs       recorta la lógica de index.html para probarla en Node
 ├── mi-prime-v2.pruebas.js  pruebas de la lógica contra tus datos reales (fuera del repo)
 ├── ia-entrada.mjs          entrada para empaquetar el SDK de Anthropic (npm run vendor)
