@@ -311,6 +311,12 @@ details summary{cursor:pointer;font-size:13px;color:var(--ink-2);padding:2px 0}
 .caja .libre b{font-size:20px;letter-spacing:-.01em}
 .caja .libre small{display:block;color:var(--ink-2);font-size:13px;margin-top:3px;line-height:1.4}
 .caja .libre.falta b{color:var(--fail)}
+.simple .hero small{display:block;margin-top:4px}
+.filas-s{margin-top:12px;border-top:1px solid var(--line)}
+.fila-s{display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 0;border-bottom:1px solid var(--line);text-align:left;font-size:15px;color:var(--ink)}
+.fila-s .n small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.fila-s b{font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:10px}
+.vermas{display:block;margin:4px 2px 14px}
 .alerta-caja{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--fail-soft);border:1px solid var(--fail);font-size:14px;line-height:1.4}
 .caja-ev.entra b{color:var(--ok)}
 .caja-ev.no-alcanza{background:var(--fail-soft);border-radius:10px}
@@ -1338,6 +1344,7 @@ function loQueSeCocina(S){
      movimientos: [{ id, mes, nombre, monto, fecha? }]     lo de un solo mes: + entra (un adelanto), − sale (su descuento)
      comidaDia:   25000                                    lo que la caja aparta por día para comer, antes que cualquier pago
      colchon:     [{ id, nombre, monto }]                  lo ahorrado, hoy
+     guardado:    [{ id, nombre, monto }]                  plata apartada dentro de tus cuentas (la del alquiler): no se gasta
      gastos:      { "2026-11-02": [{ id, comercio, total, items?, origen, nota? }] }   alimentos
      pagos:       { "2026-11": ["d:id", "f:id"] }          vencimientos del mes ya pagados
      presupuestos, cierres, enResumen, cierreTarjeta, conciliacion   ver Gastos
@@ -1761,6 +1768,17 @@ function cajaDelMes(F, hoy){
            transferencias: (F?.transferencias || []).filter(t => mesDe(t.fecha) === mes) };
 }
 
+/* La plata, simple: lo que tenés (sin lo cobrado para el mes que viene), más lo que
+   falta cobrar, menos lo que falta pagar y lo guardado, repartido en los días que
+   quedan hasta el día antes del próximo cobro (o hasta fin de mes si ya cobraste). */
+function plataSimple(F, hoy){
+  const c = cajaDelMes({ ...F, comidaDia: 0 }, hoy), guardado = suma(F?.guardado, g => g.monto);
+  const [y, m] = c.mes.split("-").map(Number), r = rangoMes(F, c.mes).hasta;
+  const hasta = hoy <= r ? r : fechaDelMes(c.mes, daysInMonth(y, m - 1)), dias = Math.max(1, diasEntre(hoy, hasta) + 1);
+  const total = c.total - c.reservado, libre = total + c.cobrar - c.pagar - guardado;
+  return { c, mes: c.mes, total, cobrar: c.cobrar, pagar: c.pagar, guardado, libre, hasta, dias,
+           porDia: libre > 0 ? Math.floor(libre / dias / 100) * 100 : 0 };
+}
 /* Lo que no se puede pagar este mes, al que viene: el gasto de la casa o la cuota de
    `mes` queda en 0 y se suma a la del mes siguiente (una deuda que terminaba, termina
    un mes después); lo de una sola vez cambia de mes. Devuelve si pudo. */
@@ -2810,7 +2828,7 @@ let FIN_MES = null;                    // el mes de arriba; null = el que toca
 const HORA_AVISO_VENC = "10:00";       // el aviso del día antes de cada vencimiento
 function fin(){
   const f = S.finanzas ||= {};
-  for(const k of ["ingresos", "fijos", "deudas", "movimientos", "colchon"]) f[k] ||= [];
+  for(const k of ["ingresos", "fijos", "deudas", "movimientos", "colchon", "guardado"]) f[k] ||= [];
   f.gastos ||= {}; f.pagos ||= {}; f.cierres ||= {}; f.enResumen ||= {}; f.conciliacion ||= {};
   f.cuentas ||= []; f.hechos ||= {}; f.ajustes ||= []; f.transferencias ||= [];
   f.presupuestos ||= presupuestosIniciales(f);
@@ -2830,9 +2848,72 @@ function mesDelPlan(F){ const m = mesDe(TODAY); return F.inicio > m ? F.inicio :
 function vFinanzas(){
   const F = fin(), conPlan = F.ingresos.length + F.fijos.length + F.deudas.length > 0;
   const venc = !F.cuentas.length || (FIN_MES || mesDelPlan(F)) !== cajaDelMes(F, TODAY).mes;   // con la caja, lo del mes está arriba
-  return alertaVencimientosHTML() + cajaHTML(F)
+  const resto = cajaHTML(F)
     + (conPlan ? rumboHTML(F) + `<h2 class="sec">El plan del mes, con presupuestos</h2>` + mesFinHTML(F) + indicadoresHTML(F) + (venc ? vencimientosHTML(F) : "") : bienvenidaFinHTML())
     + (conPlan ? colchonHTML(F) + deudasHTML(F) + proximosHTML(F) : "") + habitosFinHTML() + datosFinHTML(conPlan);
+  if(!F.cuentas.length) return alertaVencimientosHTML() + resto;       // sin cuentas, la caja invita a cargarlas
+  const mas = !!S.settings.finVerMas;
+  return alertaVencimientosHTML() + plataSimpleHTML(F)
+    + `<button class="linkbtn vermas" data-act="finVerMas" aria-expanded="${mas}">${mas ? "Ver menos" : "Ver más: la caja día por día, el plan del mes, las deudas y el colchón"}</button>`
+    + (mas ? resto : "");
+}
+/* ---- la plata, simple: cuánto podés gastar por día ---- */
+function plataSimpleHTML(F){
+  const p = plataSimple(F, TODAY), hasta = diaYMes(p.hasta), ev = p.c.pendientes;
+  const nPagar = ev.filter(e => e.monto < 0).length, nCobrar = ev.filter(e => e.monto > 0).length;
+  const saldoDe = F.cuentas.reduce((m, c) => !m || c.fecha > m ? c.fecha : m, null);
+  const fila = (t, sub, n, act) => `<button class="fila-s" data-act="${act}"><span class="n">${t}<small>${sub}</small></span><b>${n}</b></button>`;
+  return `<div class="card simple"><div class="card-t">Podés gastar</div>
+    ${heroInner(aPesos(p.porDia), p.libre >= 0 ? `por día hasta el ${hasta}, para comer y otros gastos · <span style="white-space:nowrap">${aPesos(p.libre)}</span> en total`
+      : `por día: te faltan ${aPesos(-p.libre)} para pagar todo hasta el ${hasta} sin tocar lo guardado`)}
+    ${F.comidaDia && p.libre >= 0 && p.porDia < F.comidaDia ? `<p class="alerta-caja">Tu plan de comida es de ${aPesos(F.comidaDia)} por día: con esto no llegás. Mirá qué pago podés pasar al mes que viene en «Falta pagar».</p>` : ""}
+    <div class="filas-s">
+      ${fila("Tu plata hoy", saldoDe ? `saldos del ${diaYMes(saldoDe)} · tocá para actualizar` : "tocá para cargar", aPesos(p.total), "cajaSaldos")}
+      ${fila("Falta cobrar", nCobrar ? `${nCobrar} ${nCobrar === 1 ? "cobro" : "cobros"} hasta fin de mes` : "nada más este mes", `+ ${aPesos(p.cobrar)}`, "simCobrar")}
+      ${fila("Falta pagar", nPagar ? `${nPagar} ${nPagar === 1 ? "pago" : "pagos"} · tocá ✓ cuando sale` : "nada más este mes", `− ${aPesos(p.pagar)}`, "simPagar")}
+      ${fila("Guardado", p.guardado ? "no se toca" : "lo que apartás, como lo del alquiler", `− ${aPesos(p.guardado)}`, "simGuardado")}
+    </div>
+    <p class="pie">Cargá tu plata cuando quieras con lo que dice el banco. Los gastos se siguen cargando en Gastos.</p></div>`;
+}
+/* Lo que falta cobrar o pagar, con ✓ */
+function listaSimple(entra){
+  const F = fin(), p = plataSimple(F, TODAY), l = p.c.pendientes.filter(e => entra ? e.monto > 0 : e.monto < 0);
+  sheet(`<h3>${entra ? "Falta cobrar" : "Falta pagar"}</h3><p class="sub">Hasta fin de ${MESES[Number(p.mes.slice(5)) - 1]}. Tocá ✓ cuando ${entra ? "entre" : "salga"}${entra ? "" : "; si no llegás, ahí mismo lo podés pasar al mes que viene"}.</p>
+    ${l.map(e => `<div class="fila${e.fecha && e.fecha < TODAY ? " vencido" : ""}"><span class="hm">${e.fecha ? diaYMes(e.fecha) : "—"}</span>
+      <span class="n">${esc(e.nombre)}${e.fecha && e.fecha < TODAY ? `<small class="warn">${entra ? "¿llegó?" : "venció"}</small>` : ""}</span><b>${aPesos(Math.abs(e.monto))}</b>
+      <button class="pq" data-act="cajaHecho" data-m="${e.mes}" data-k="${e.clave}" aria-label="${entra ? "Cobrado" : "Pagado"}: ${esc(e.nombre)}">✓</button></div>`).join("")
+      || `<p style="color:var(--muted);font-size:13.5px;margin:0">Nada más ${entra ? "por cobrar" : "por pagar"} este mes.</p>`}
+    ${l.length > 1 ? `<p class="pie">Total: <b>${aPesos(Math.abs(suma(l, e => e.monto)))}</b>.</p>` : ""}
+    <div class="row2"><button class="btn ghost" data-x="c">Cerrar</button><button class="btn" data-x="m">${entra ? "Agregar un cobro" : "Agregar un pago"}</button></div>`);
+  modal.querySelector('[data-x="c"]').onclick = closeSheet;
+  modal.querySelector('[data-x="m"]').onclick = () => nuevoMovimiento(p.mes);
+  modal.querySelectorAll('[data-act="cajaHecho"]').forEach(b => b.onclick = () => marcarHecho(b.dataset.m, b.dataset.k));   // la hoja no está en la vista
+}
+/* Lo guardado: plata apartada dentro de tus cuentas, que no se cuenta para gastar */
+function editarGuardado(){
+  const F = fin(), lista = F.guardado.length ? F.guardado : [{ nombre: "Renovación del alquiler" }];
+  const fila = g => `<div class="frow-c"${g.id ? ` data-id="${g.id}"` : ""}><input type="text" class="gu-n" maxlength="40" value="${esc(g.nombre || "")}" placeholder="Para qué es" aria-label="Para qué es">
+    <input type="number" class="gu-m" inputmode="numeric" min="0" value="${g.monto ?? ""}" placeholder="$" aria-label="Cuánto">
+    <button class="x" data-x="q" aria-label="Sacar">✕</button></div>`;
+  sheet(`<h3>Guardado</h3><p class="sub">Plata que está en tus cuentas pero ya tiene destino, como la renovación del alquiler: no se cuenta para gastar.</p>
+    <div id="guardado">${lista.map(fila).join("")}</div>
+    <button class="linkbtn" data-x="a">+ Otro</button>
+    <div class="row2"><button class="btn ghost" data-x="c">Cancelar</button><button class="btn" data-x="o">Guardar</button></div>`);
+  const $ = q => modal.querySelector(q), cont = $("#guardado");
+  const quitar = () => cont.querySelectorAll('[data-x="q"]').forEach(b => b.onclick = () => b.closest(".frow-c").remove());
+  quitar();
+  $('[data-x="a"]').onclick = () => { cont.insertAdjacentHTML("beforeend", fila({})); quitar(); };
+  $('[data-x="c"]').onclick = closeSheet;
+  $('[data-x="o"]').onclick = () => {
+    const nuevo = [];
+    for(const r of cont.querySelectorAll(".frow-c")){
+      const nombre = r.querySelector(".gu-n").value.trim(), v = r.querySelector(".gu-m").value, n = Math.round(Number(v));
+      if(!nombre && v === "") continue;
+      if(!nombre || v === "" || !(n >= 0 && n <= 1e10)){ toast("Poné para qué es y cuánto"); return; }
+      nuevo.push({ id: r.dataset.id || uid(), nombre: nombre.slice(0, 40), monto: n });
+    }
+    F.guardado = nuevo; save(); closeSheet(); render(); toast("Guardado");
+  };
 }
 /* ---- la caja: la plata de verdad, día por día ---- */
 function cajaHTML(F){
@@ -3420,11 +3501,12 @@ const textoFalta = (f, comida) => `El ${f.fecha ? fechaCorta(f.fecha) : "fin de 
 function cajaHoyHTML(){
   const F = S.finanzas;
   if(!F?.cuentas?.length) return "";
-  const c = cajaDelMes(F, TODAY);
-  return `<button class="card reflex caja-hoy" data-act="irFinanzas"><div class="card-t">Tu plata hoy · ${aPesos(c.total)}</div>
-    <p class="frase" style="font-size:15.5px">${textoLibre(c)}</p>
-    <small>${c.faltaEl ? `⚠ ${textoFalta(c.faltaEl, c.comida)}` : c.cuentas.map(x => `${esc(x.nombre)} ${aPesos(x.actual)}`).join(" · ")}</small>
-    <span class="ver">Ver la caja</span></button>`;
+  const p = plataSimple(F, TODAY);
+  return `<button class="card reflex caja-hoy" data-act="irFinanzas"><div class="card-t">Podés gastar · ${aPesos(p.porDia)} por día</div>
+    <p class="frase" style="font-size:15.5px">${p.libre >= 0 ? `Hasta el ${diaYMes(p.hasta)} te quedan <b>${aPesos(p.libre)}</b> para comer y otros gastos`
+      : `Te faltan <b>${aPesos(-p.libre)}</b> para pagar todo hasta el ${diaYMes(p.hasta)} sin tocar lo guardado`}.</p>
+    <small>Tenés ${aPesos(p.total)} · falta cobrar ${aPesos(p.cobrar)} · falta pagar ${aPesos(p.pagar)}${p.guardado ? ` · guardado ${aPesos(p.guardado)}` : ""}</small>
+    <span class="ver">Ver Finanzas</span></button>`;
 }
 function cargarGastoHTML(){
   const conClave = !!claveIA();
@@ -3989,6 +4071,10 @@ function onAct(e){
     case "cajaSaldos": editarCuentas(); break;
     case "cajaHecho": marcarHecho(el.dataset.m, el.dataset.k); break;
     case "cajaComida": apartarComida(); break;
+    case "finVerMas": S.settings.finVerMas = !S.settings.finVerMas; save(); render(); break;
+    case "simPagar": listaSimple(false); break;
+    case "simCobrar": listaSimple(true); break;
+    case "simGuardado": editarGuardado(); break;
     case "cajaTransf": transferir(); break;
     case "cajaTransfVer": verTransferencia(el.dataset.id); break;
     case "fticket": elegirFoto(true, [], "", FOTO_TICKET); break;
@@ -4256,7 +4342,8 @@ function validarFinanzas(f){
       && planOk(d.plan),
     movimientos: m => esMes(m.mes) && typeof m.monto === "number" && Number.isFinite(m.monto) && (m.alta == null || esFecha(m.alta))
       && (m.fecha == null || esFecha(m.fecha)),
-    colchon: c => plata(c.monto)
+    colchon: c => plata(c.monto),
+    guardado: g => plata(g.monto)
   };
   for(const [k, ok] of Object.entries(listas))
     if(f[k] != null && !(Array.isArray(f[k]) && f[k].every(x => esObj(x) && typeof x.id === "string" && /^[\w-]+$/.test(x.id) && texto(x.nombre) && ok(x))))
@@ -4303,7 +4390,7 @@ function validarFinanzas(f){
    de finanzas); lo que no trae, como los gastos, queda.
    { actualizar } cambia por id los ítems que ya están y suma los nuevos: sirve para
    cargar un resumen nuevo sin pisar lo que cargaste en el celular. */
-const LISTAS_FINANZAS = ["ingresos", "fijos", "deudas", "movimientos", "colchon"];
+const LISTAS_FINANZAS = ["ingresos", "fijos", "deudas", "movimientos", "colchon", "guardado"];
 function finanzasImportadas(actual, data){
   const esObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
   if(!esObj(data) || (data.finanzas == null && data.actualizar == null)) throw new Error("No trae finanzas.");
@@ -4948,7 +5035,7 @@ window.__prime = { get S(){ return S; }, set S(v){ S = v; }, render, applyMark, 
   /* hábitos de finanzas */ marcarPorFinanzas, estadoFinanzas, rumboFinanzas, fraseFinanzas, HABITOS_FINANZAS,
   /* gastos */ analisisGastos, rubroDe, CATEGORIAS_GASTO, estadisticasGastos, sobresDelMes, presupuestosIniciales, totalesPorMes,
   /* gasto real */ kcalCinta, gastoDelDia, metaDelDia, ritmoReal, balanceSemana, calibrarActividad, deficitAlCerrar,
-  /* caja */ tarjetaDelMes, conciliacionMes, indicadoresMes, deudaNuevaDelMes, cajaDelMes, saldoCuenta, eventosCaja, fechaCobro, rangoMes, mesDeLaPlata, postergar, fijoDelMes, deudaTerminada };
+  /* caja */ tarjetaDelMes, conciliacionMes, indicadoresMes, deudaNuevaDelMes, cajaDelMes, saldoCuenta, eventosCaja, fechaCobro, rangoMes, mesDeLaPlata, postergar, fijoDelMes, deudaTerminada, plataSimple };
 </script>
 </body>
 </html>

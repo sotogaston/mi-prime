@@ -241,7 +241,7 @@ const estado = ({ marks = {}, createdAt = '2026-09-01', lastClosed = '2026-10-13
   version: 2, createdAt,
   habits: habits || [{ id: 'hA', name: 'Leer', order: 0 }, { id: 'hB', name: 'Meditar', order: 1 }],
   marks, autoClosed: {}, values: {}, notes: {}, doLess: [], doMore: [],
-  settings: { lastClosed, texture: false, theme: 'auto' }
+  settings: { lastClosed, texture: false, theme: 'auto', finVerMas: true }   // en Finanzas, «Ver más» abierto: las pruebas de siempre miran la caja y el plan
 });
 async function abrirEn(fecha, st){
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -255,7 +255,13 @@ async function abrirEn(fecha, st){
   await p.waitForTimeout(250);
   return { p, c, errs };
 }
-const ir = async (p, tab) => { await p.locator(`nav button[data-tab="${tab}"]`).click(); await p.waitForTimeout(150); };
+const ir = async (p, tab) => {
+  await p.locator(`nav button[data-tab="${tab}"]`).click(); await p.waitForTimeout(150);
+  // En Finanzas, con cuentas, lo de siempre (la caja, el plan, las deudas) está en «Ver más»
+  if (tab === 'finanzas' && await p.locator('[data-act="finVerMas"][aria-expanded="false"]').count()) {
+    await p.locator('[data-act="finVerMas"]').click(); await p.waitForTimeout(100);
+  }
+};
 const statN = (p, i) => p.locator('.stats .stat b').nth(i).innerText();
 const centroRueda = p => p.locator('.wheelwrap svg .ctr').first().textContent();
 
@@ -2095,8 +2101,8 @@ console.log('\n== 44. La caja: la plata de verdad, día por día ==');
   ok('el gasto resta del efectivo y Gastos lo dice con tu plata real', (await S()).finanzas.gastos['2026-11-04'][0].cuenta === (await S()).finanzas.cuentas[1].id
     && /Con tu plata real, te faltan \$ 760\.000/.test(await p.locator('.gastos-mes').innerText()));
   await ir(p, 'hoy');
-  ok('Hoy muestra tu plata, lo que falta y el día que no alcanza', /Tu plata hoy · \$ 190\.000/i.test(await p.locator('.caja-hoy').innerText())
-    && /te faltan \$ 760\.000/.test(await p.locator('.caja-hoy').innerText()) && /El mar 10 nov no te alcanza/.test(await p.locator('.caja-hoy').innerText()));
+  ok('Hoy muestra cuánto podés gastar por día, lo que tenés y lo que falta', /Podés gastar · \$ 0 por día/i.test(await p.locator('.caja-hoy').innerText())
+    && /Te faltan \$ 760\.000 para pagar todo hasta el 29\/11/.test(await p.locator('.caja-hoy').innerText()) && /Tenés \$ 190\.000/.test(await p.locator('.caja-hoy').innerText()));
   await p.locator('.caja-hoy').click(); await p.waitForTimeout(150);
   ok('y lleva a Finanzas', await p.locator('nav button[data-tab="finanzas"]').getAttribute('aria-current') === 'true');
   // El sueldo del 30 de octubre: si no llegó, queda por cobrar
@@ -2472,7 +2478,7 @@ console.log('\n== 48. Primero la comida, pasar al mes que viene y pagos marcados
     && /Primero, la comida: \$ 225\.000 apartados para comer hasta el 29\/11 \(\$ 25\.000 por día\)/.test(await caja())
     && /sin tocar la plata de comer/.test(await caja()) && /no te alcanza para Alquiler sin tocar la plata de comer: faltan \$ 775\.000\. Si no llegás, tocalo y pasalo a diciembre/.test(await caja()));
   await ir(p, 'hoy');
-  ok('en Hoy también: con lo de comer ya apartado', /con \$ 225\.000 ya apartados para comer hasta el 29\/11/.test(await p.locator('.caja-hoy').innerText()));
+  ok('en Hoy, lo que falta para pagar todo hasta el día antes del cobro', /Te faltan \$ 1\.500\.000 para pagar todo hasta el 29\/11/.test(await p.locator('.caja-hoy').innerText()));
   await ir(p, 'finanzas');
   await p.locator('.caja [data-act="cajaHecho"][data-k="f:f2"]').click();
   await p.locator('.sheet [data-x="p"]').click();
@@ -2499,7 +2505,62 @@ console.log('\n== 48. Primero la comida, pasar al mes que viene y pagos marcados
   await c.close();
 }
 
-console.log('\n== 49. Capturas ==');
+console.log('\n== 49. Finanzas simple: cuánto podés gastar por día ==');
+{
+  const L = cargarLogica(estado());
+  const base = () => ({ ...finanzas(), cuentas: [{ id: 'mp', nombre: 'Mercado Pago', saldo: 3000000, fecha: '2026-11-21', n: 1 }], hechos: {}, ajustes: [], sello: 1, gastos: {},
+    guardado: [{ id: 'g1', nombre: 'Alquiler nuevo', monto: 500000 }] });
+  let x = L.plataSimple(base(), '2026-11-21');
+  ok('lo simple: $ 3 M, menos $ 1.650.000 por pagar y $ 500.000 guardados, son $ 850.000 para 9 días: $ 94.400 por día',
+    x.total === 3000000 && x.pagar === 1650000 && x.cobrar === 0 && x.guardado === 500000 && x.libre === 850000 && x.hasta === '2026-11-29' && x.dias === 9 && x.porDia === 94400);
+  const sinG = { ...base(), guardado: [], comidaDia: 50000 };
+  ok('lo apartado para comer no cambia la cuenta simple; sin guardado, todo es para gastar', L.plataSimple(sinG, '2026-11-21').libre === 1350000);
+  x = L.plataSimple({ ...base(), cuentas: [{ id: 'mp', nombre: 'Mercado Pago', saldo: 100000, fecha: '2026-11-30', n: 1 }] }, '2026-11-30');
+  ok('ya cobrado, cuenta hasta fin de mes; si no alcanza, por día es 0', x.hasta === '2026-11-30' && x.dias === 1 && x.libre < 0 && x.porDia === 0);
+
+  const st = estado(); st.settings.finVerMas = false; st.finanzas = base();
+  const { p, c, errs } = await abrirEn('2026-11-21', st);
+  const S = () => p.evaluate(() => window.__prime.S), simple = () => p.locator('.simple').innerText();
+  await p.locator('nav button[data-tab="finanzas"]').click(); await p.waitForTimeout(150);
+  ok('arriba, un solo número: $ 94.400 por día hasta el 29/11', /Podés gastar\s+\$ 94\.400\s*por día hasta el 29\/11, para comer y otros gastos · \$ 850\.000 en total/i.test(await simple()));
+  ok('debajo, tu plata, lo que falta cobrar y pagar, y lo guardado', /Tu plata hoy[\s\S]*\$ 3\.000\.000/.test(await simple()) && /Falta pagar[\s\S]*6 pagos[\s\S]*− \$ 1\.650\.000/.test(await simple())
+    && /Guardado[\s\S]*no se toca[\s\S]*− \$ 500\.000/.test(await simple()) && /Falta cobrar[\s\S]*\+ \$ 0/.test(await simple()));
+  ok('la caja, el plan y las deudas quedan en «Ver más»', await p.locator('.caja').count() === 0 && await p.locator('.fin-mes').count() === 0
+    && /Ver más/.test(await p.locator('[data-act="finVerMas"]').innerText()));
+  await p.locator('[data-act="finVerMas"]').click(); await p.waitForTimeout(150);
+  ok('«Ver más» muestra todo lo de antes y se acuerda', await p.locator('.caja').count() === 1 && await p.locator('.fin-mes').count() === 1 && (await S()).settings.finVerMas === true
+    && /Ver menos/.test(await p.locator('[data-act="finVerMas"]').innerText()));
+  await p.locator('[data-act="finVerMas"]').click(); await p.waitForTimeout(150);
+  await p.locator('.simple [data-act="simPagar"]').click(); await p.waitForTimeout(100);
+  ok('«Falta pagar» lista cada pago con su ✓ y el total', await p.locator('.sheet [data-act="cajaHecho"]').count() === 6 && /Total: \$ 1\.650\.000/.test(await p.locator('.sheet').innerText())
+    && /venció/.test(await p.locator('.sheet').innerText()));
+  await p.locator('.sheet [data-act="cajaHecho"][data-k="f:f2"]').click(); await p.waitForTimeout(100);
+  await p.locator('.sheet [data-x="o"]').click(); await p.waitForTimeout(150);
+  ok('pagado con ✓: baja tu plata y lo que falta pagar, y por día queda igual', /\$ 2\.900\.000/.test(await simple()) && /− \$ 1\.550\.000/.test(await simple()) && /\$ 94\.400/.test(await simple()));
+  await p.locator('.simple [data-act="simGuardado"]').click(); await p.waitForTimeout(100);
+  ok('lo guardado se edita en una hoja', await p.locator('.sheet .gu-n').first().inputValue() === 'Alquiler nuevo' && await p.locator('.sheet .gu-m').first().inputValue() === '500000');
+  await p.locator('.sheet .gu-m').first().fill('400000');
+  await p.locator('.sheet [data-x="a"]').click(); await p.locator('.sheet .gu-n').nth(1).fill('Enero'); await p.locator('.sheet .gu-m').nth(1).fill('100000');
+  await p.locator('.sheet [data-x="o"]').click(); await p.waitForTimeout(150);
+  ok('con $ 400.000 y $ 100.000 guardados, sigue en $ 94.400 por día', (await S()).finanzas.guardado.map(g => `${g.nombre}:${g.monto}`).join() === 'Alquiler nuevo:400000,Enero:100000'
+    && /\$ 94\.400/.test(await simple()));
+  await p.locator('.simple [data-act="simGuardado"]').click(); await p.waitForTimeout(100);
+  await p.locator('.sheet [data-x="q"]').nth(1).click(); await p.locator('.sheet [data-x="o"]').click(); await p.waitForTimeout(150);
+  ok('sacar uno libera esa plata: $ 105.500 por día', (await S()).finanzas.guardado.length === 1 && /\$ 105\.500/.test(await simple()));
+  await p.evaluate(() => { const P = window.__prime; P.S.finanzas.comidaDia = 120000; P.save(); P.render(); });
+  ok('si no llega a tu plan de comida, lo avisa', /Tu plan de comida es de \$ 120\.000 por día: con esto no llegás/.test(await simple()));
+  await ir(p, 'hoy');
+  ok('en Hoy, el mismo número', /Podés gastar · \$ 105\.500 por día/i.test(await p.locator('.caja-hoy').innerText()) && /Hasta el 29\/11 te quedan \$ 950\.000/.test(await p.locator('.caja-hoy').innerText()));
+  const valida = await p.evaluate(() => [[{ id: 'g', nombre: 'Alquiler', monto: 1 }], [{ id: 'g', nombre: 'Alquiler', monto: -1 }], [{ id: 'g', nombre: '', monto: 1 }]].map(guardado => {
+    try { window.__prime.validarFinanzas({ guardado }); return 'ok'; } catch (e) { return 'no'; } }).join());
+  ok('el respaldo valida lo guardado (' + valida + ')', valida === 'ok,no,no');
+  const imp = await p.evaluate(() => { const P = window.__prime; return P.finanzasImportadas(P.S.finanzas, { actualizar: { guardado: [{ id: 'g1', nombre: 'Alquiler nuevo', monto: 1500000 }, { id: 'g9', nombre: 'Enero', monto: 351000 }] } }).nuevo.guardado; });
+  ok('actualizar cambia lo guardado por id y suma lo nuevo', imp.map(g => g.monto).join() === '1500000,351000');
+  ok('sin errores de página: ' + JSON.stringify(errs), errs.length === 0);
+  await c.close();
+}
+
+console.log('\n== 50. Capturas ==');
 await page.locator('nav button[data-tab="hoy"]').click(); await page.waitForTimeout(300);
 await page.screenshot({ path: resolve(HERE, 'shot-hoy.png') });
 await page.locator('nav button[data-tab="mes"]').click(); await page.waitForTimeout(400);
