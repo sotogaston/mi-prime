@@ -1528,11 +1528,11 @@ console.log('\n== 37. Finanzas y Gastos en la web: el mes, pagar, gastos y ticke
   await ir(p, 'finanzas');
   // Importar finanzas
   const archivo = (nombre, data) => ({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
-  let [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').click()]);
+  let [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').first().click()]);
   await fi.setFiles(archivo('roto.json', { finanzas: { deudas: [{ id: 'x', nombre: 'Mal', saldo: -1, cuota: 0 }] } })); await p.waitForTimeout(200);
   ok('importar un archivo roto no toca nada', /Archivo inválido: En finanzas, "deudas" está roto/.test(await p.locator('body').innerText())
     && (await S()).finanzas.deudas.length === 3);
-  [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').click()]);
+  [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').first().click()]);
   await fi.setFiles(archivo('nuevo.json', { finanzas: { inicio: '2026-12', ingresos: [{ id: 'n1', nombre: 'Sueldo nuevo', monto: 3000000 }], fijos: [], deudas: [] } }));
   await p.waitForTimeout(200);
   ok('uno bueno dice qué trae y qué no toca', /Trae 1 ingreso, 0 gastos de la casa, 0 deudas.*desde diciembre 2026.*tus gastos y presupuestos quedan como están/s.test(await p.locator('.sheet').innerText()));
@@ -1704,10 +1704,10 @@ console.log('\n== 40. Actualizar finanzas con un resumen nuevo ==');
   const S = () => p.evaluate(() => window.__prime.S);
   await ir(p, 'finanzas');
   const archivo = (nombre, data) => ({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
-  let [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').click()]);
+  let [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').first().click()]);
   await fi.setFiles(archivo('mal.json', { actualizar: { deudas: [{ nombre: 'Sin id', saldo: 1, cuota: 1 }] } })); await p.waitForTimeout(200);
   ok('una actualización rota no toca nada', /Archivo inválido: En "actualizar", "deudas" está roto/.test(await p.locator('body').innerText()) && (await S()).finanzas.deudas.length === 3);
-  [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').click()]);
+  [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').first().click()]);
   await fi.setFiles(archivo('resumen.json', { actualizar: { deudas: [
     { id: 'd1', nombre: 'Préstamo caro', saldo: 1000000, cuota: 150000, tna: 60, dia: 10, hasta: '2027-02' },
     { id: 'dM', nombre: 'Mastercard', saldo: 500000, cuota: 100000, tna: 35, dia: 2, hasta: '2027-06', plan: { '2026-11': 300000 } }] } }));
@@ -1998,7 +1998,7 @@ console.log('\n== 43. Gastos y Finanzas conectados: tarjeta, conciliación, indi
   ok('marcar el alquiler pagado lo explica: sin anotar 42 % en los indicadores', /Sin anotar[\s\S]*?42 %\s+✕ fuera de meta/.test(await p.locator('.indicadores').innerText()));
   // Actualizar presupuestos y marcar deuda nueva desde un archivo
   const archivo = data => ({ name: 'act.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
-  const [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').click()]);
+  const [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').first().click()]);
   await fi.setFiles(archivo({ actualizar: { presupuestos: { salidas: 80000, otros: 40000, kiosco: 0 },
     movimientos: [{ id: 'm1', mes: '2026-11', nombre: 'Descuento del adelanto', monto: -300000, deuda: true }] } })); await p.waitForTimeout(200);
   ok('actualizar presupuestos dice cuáles cambia', /Cambia el presupuesto de Salidas y entretenimiento, Otros, Kiosco, café y snacks\./.test(await p.locator('.sheet').innerText())
@@ -2227,7 +2227,7 @@ console.log('\n== 45. Transferencias entre cuentas, lo que ya no está en el pla
   await p.evaluate(() => { const F = window.__prime.S.finanzas; F.hechos['2026-11'] = { ...(F.hechos['2026-11'] || {}), 'i:borrado': { monto: 350000, cuenta: 'mp', fecha: '2026-11-03', n: 20 } }; F.sello = 20; window.__prime.save(); window.__prime.render(); });
   ok('lo de un ingreso borrado se ve como "ya no está en el plan" y sigue en el saldo (770 mil, con el colegio pagado)', /Ya no está en el plan/.test(await p.locator('.caja .hechos').first().textContent()) && /Tu plata hoy\s+\$ 770\.000/i.test(await caja()));
   const archivo = data => ({ name: 'act.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
-  const [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').click()]);
+  const [fi] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="fimport"]').first().click()]);
   await fi.setFiles(archivo({ actualizar: { movimientos: [{ id: 'mA', mes: '2026-11', nombre: 'Adelanto de Crowdar', monto: 350000, deuda: true }],
     hechos: { '2026-11': { 'm:mA': { monto: 350000, cuenta: 'mp', fecha: '2026-11-03', n: 20 }, 'i:borrado': null }, '2026-12': { 'i:nada': null } } } })); await p.waitForTimeout(200);
   ok('el archivo dice que corrige lo cobrado', /Suma «Adelanto de Crowdar»\. Lo demás queda como está\./.test(await p.locator('.sheet').innerText())
@@ -2556,6 +2556,18 @@ console.log('\n== 49. Finanzas simple: cuánto podés gastar por día ==');
   ok('el respaldo valida lo guardado (' + valida + ')', valida === 'ok,no,no');
   const imp = await p.evaluate(() => { const P = window.__prime; return P.finanzasImportadas(P.S.finanzas, { actualizar: { guardado: [{ id: 'g1', nombre: 'Alquiler nuevo', monto: 1500000 }, { id: 'g9', nombre: 'Enero', monto: 351000 }] } }).nuevo.guardado; });
   ok('actualizar cambia lo guardado por id y suma lo nuevo', imp.map(g => g.monto).join() === '1500000,351000');
+  const archivo = JSON.stringify({ actualizar: { guardado: [{ id: 'g1', nombre: 'Alquiler nuevo', monto: 1500000 }] } });
+  await ir(p, 'finanzas');
+  ok('el botón para importar un archivo de finanzas está a la vista', await p.locator('.simple [data-act="fimport"]').count() === 1);
+  await ir(p, 'mas');
+  const [fcF] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-act="import"]').click()]);
+  await fcF.setFiles({ name: 'mi-prime-al-dia.json', mimeType: 'application/json', buffer: Buffer.from(archivo) });
+  await p.waitForTimeout(250);
+  ok('un archivo de finanzas con «Importar respaldo» no da error: pregunta si actualizar tus finanzas', /¿Actualizar tus finanzas\?/.test(await p.locator('.sheet').innerText())
+    && /Cambia «Alquiler nuevo»/.test(await p.locator('.sheet').innerText()));
+  await p.locator('.sheet [data-x="o"]').click(); await p.waitForTimeout(200);
+  ok('y lo aplica sin tocar hábitos ni comidas', (await S()).finanzas.guardado[0].monto === 1500000 && (await S()).habits.length === 2
+    && await p.locator('nav button[data-tab="finanzas"]').getAttribute('aria-current') === 'true');
   ok('sin errores de página: ' + JSON.stringify(errs), errs.length === 0);
   await c.close();
 }

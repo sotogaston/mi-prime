@@ -362,7 +362,7 @@ sin pisar lo cargado en el celular. `"presupuestos": { "salidas": 80000 }`
 cambia solo esas categorías (con 0, la saca), y `"hechos": { "2026-11": { "m:id": { ... } } }`
 corrige lo marcado cobrado o pagado en la caja (con `null`, lo saca). `inicio` es el primer
 mes del plan: antes no se cuenta ni se avisa. Los datos viven en el teléfono y
-viajan en el respaldo, como el resto; nunca van al repo.
+viajan en el respaldo, como el resto; nunca van al repo. Un archivo de finanzas se importa con el botón de Finanzas (a la vista en *Podés gastar*) o con *Importar respaldo* en Más: la app se da cuenta de que es de finanzas y no pisa hábitos ni comidas.
 
 ---
 
@@ -476,7 +476,7 @@ mi-prime/
 ├── capacitor.config.json   id de la app y color del ícono de los avisos
 ├── .github/workflows/      pruebas y APK firmado en cada push
 ├── privacidad.html         qué datos lee la app (Health Connect la enlaza)
-├── test.mjs                618 pruebas automatizadas (Playwright)
+├── test.mjs                621 pruebas automatizadas (Playwright)
 ├── cargar-logica.mjs       recorta la lógica de index.html para probarla en Node
 ├── mi-prime-v2.pruebas.js  pruebas de la lógica contra tus datos reales (fuera del repo)
 ├── ia-entrada.mjs          entrada para empaquetar el SDK de Anthropic (npm run vendor)
