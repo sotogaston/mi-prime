@@ -2873,7 +2873,8 @@ function plataSimpleHTML(F){
       ${fila("Falta pagar", nPagar ? `${nPagar} ${nPagar === 1 ? "pago" : "pagos"} · tocá ✓ cuando sale` : "nada más este mes", `− ${aPesos(p.pagar)}`, "simPagar")}
       ${fila("Guardado", p.guardado ? "no se toca" : "lo que apartás, como lo del alquiler", `− ${aPesos(p.guardado)}`, "simGuardado")}
     </div>
-    <p class="pie">Cargá tu plata cuando quieras con lo que dice el banco. Los gastos se siguen cargando en Gastos.</p></div>`;
+    <p class="pie">Cargá tu plata cuando quieras con lo que dice el banco. Los gastos se siguen cargando en Gastos.</p>
+    <button class="linkbtn" data-act="fimport">Importar un archivo de finanzas (.json)</button></div>`;
 }
 /* Lo que falta cobrar o pagar, con ✓ */
 function listaSimple(entra){
@@ -4447,20 +4448,27 @@ function doImportFinanzas(){
   inp.onchange = () => {
     const f = inp.files[0]; if(!f) return;
     const r = new FileReader();
-    r.onload = () => {
-      let imp;
-      try{
-        let data; try{ data = JSON.parse(String(r.result)); }catch(e){ throw new Error("No es un archivo JSON."); }
-        imp = finanzasImportadas(fin(), data);
-      }catch(e){ toast("Archivo inválido: " + e.message); return; }
-      confirmSheet(imp.reemplaza ? "¿Reemplazar tus finanzas?" : "¿Actualizar tus finanzas?", imp.texto, imp.reemplaza ? "Reemplazar" : "Actualizar", () => {
-        S.finanzas = imp.nuevo; fin(); FIN_MES = GASTOS_MES = null;
-        save(); TAB = "finanzas"; render(); toast("Finanzas importadas");
-      });
-    };
+    r.onload = () => importarFinanzasDe(String(r.result));
     r.readAsText(f);
   };
   inp.click();
+}
+/* Un archivo de finanzas: muestra qué cambia, pide confirmar y lo aplica */
+function importarFinanzasDe(texto){
+  let imp;
+  try{
+    let data; try{ data = JSON.parse(texto); }catch(e){ throw new Error("No es un archivo JSON."); }
+    imp = finanzasImportadas(fin(), data);
+  }catch(e){ toast("Archivo inválido: " + e.message); return; }
+  confirmSheet(imp.reemplaza ? "¿Reemplazar tus finanzas?" : "¿Actualizar tus finanzas?", imp.texto, imp.reemplaza ? "Reemplazar" : "Actualizar", () => {
+    S.finanzas = imp.nuevo; fin(); FIN_MES = GASTOS_MES = null;
+    save(); TAB = "finanzas"; render(); toast("Finanzas importadas");
+  });
+}
+/* ¿Es un archivo de finanzas ({ actualizar } o { finanzas }, sin hábitos) y no un respaldo entero? */
+function esArchivoFinanzas(texto){
+  try{ const d = JSON.parse(texto); return !!d && typeof d === "object" && !Array.isArray(d.habits) && (d.actualizar != null || d.finanzas != null); }
+  catch(e){ return false; }
 }
 
 function doImport(){
@@ -4470,6 +4478,7 @@ function doImport(){
     const f = inp.files[0]; if(!f) return;
     const r = new FileReader();
     r.onload = () => {
+      if(esArchivoFinanzas(String(r.result))) return importarFinanzasDe(String(r.result));   // un archivo de finanzas, con el botón del respaldo
       let data;
       try{ data = prepararRespaldo(String(r.result)); }
       catch(e){ toast("Archivo inválido: " + e.message); return; }
