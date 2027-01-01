@@ -1,7 +1,7 @@
 {
-  "name": "Mi Prime — 31 días",
+  "name": "Mi Prime",
   "short_name": "Mi Prime",
-  "description": "Seguimiento diario de hábitos. Verde lo hice, amarillo no lo hice, azul libre. Nunca dos amarillos seguidos.",
+  "description": "Tus hábitos, tus pasos y lo que comés, día por día y año por año.",
   "lang": "es-AR",
   "dir": "ltr",
   "start_url": "./",
@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#0d0d0d",
-  "theme_color": "#0d0d0d",
+  "background_color": "#0e1017",
+  "theme_color": "#0e1017",
   "categories": ["health", "lifestyle", "productivity"],
   "icons": [
     { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

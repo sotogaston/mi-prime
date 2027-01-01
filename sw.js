@@ -3,11 +3,13 @@
    y se actualiza en segundo plano; el próximo arranque ya trae los cambios.
    Subí CACHE_VERSION cada vez que cambies index.html para forzar la limpieza. */
 
-const CACHE_VERSION = "mi-prime-v30";
+const CACHE_VERSION = "mi-prime-v31";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./vendor/gabarito.woff2",
+  "./vendor/onest.woff2",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/maskable-512.png"
