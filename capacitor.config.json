@@ -3,7 +3,7 @@
   "appName": "Mi Prime",
   "webDir": "www",
   "android": {
-    "backgroundColor": "#0d0d0d"
+    "backgroundColor": "#0e1017"
   },
   "plugins": {
     "LocalNotifications": {
